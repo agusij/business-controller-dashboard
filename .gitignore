@@ -1,0 +1,10 @@
+.venv/
+.env*
+.streamlit/secrets.toml
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+data/raw/*
+data/processed/*
+!data/*/.gitkeep
