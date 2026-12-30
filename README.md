@@ -2,6 +2,10 @@
 
 How do changes in sales, margins and working capital explain Target's operating cash flow?
 
+## About Target
+
+Target Corporation is a U.S. retailer selling everyday essentials and general merchandise through stores and digital channels. It reports one operating segment. The holiday season concentrates sales in Q4, so the dashboard compares matching fiscal periods. [Target FY2025 annual report](https://www.sec.gov/Archives/edgar/data/27419/000002741926000016/tgt-20260131.htm)
+
 This project uses [Target Corporation's SEC filings](https://www.sec.gov/edgar/browse/?CIK=27419) from FY2024 through FY2026 Q3. Financial amounts are in USD millions.
 
 ## Getting started
@@ -14,7 +18,13 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Open [Notebook 01](notebooks/01_sec_filings.ipynb) and select the project's .venv kernel. The first exercise checks the source and fiscal dates offline.
+Launch the Executive Overview with the included dashboard data.
+
+```bash
+python -m streamlit run dashboard/app.py
+```
+
+The default view compares the first nine months of FY2026 with FY2025. Select Q4 or Full year for FY2026 to compare the base, upside and downside forecasts. Full-year estimates combine reported results through Q3 with the selected Q4 scenario. Operating margin changes are in percentage points. Free cash flow equals operating cash flow less capital spending.
 
 ## Rebuild the dashboard data
 
