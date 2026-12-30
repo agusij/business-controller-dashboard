@@ -251,3 +251,11 @@ fiscal_year,quarter,period_end,statement,period,line_item,unit,reported_value,fi
 2025,4,2026-01-31,income,annual,pretax_income,USD millions,4767,https://www.sec.gov/Archives/edgar/data/27419/000002741926000016/tgt-20260131.htm
 2025,4,2026-01-31,income,annual,income_tax,USD millions,1062,https://www.sec.gov/Archives/edgar/data/27419/000002741926000016/tgt-20260131.htm
 2025,4,2026-01-31,income,annual,net_earnings,USD millions,3705,https://www.sec.gov/Archives/edgar/data/27419/000002741926000016/tgt-20260131.htm
+2024,1,2024-05-04,investing_cash_flow,ytd,reported_capex_ytd,USD millions,-674,https://www.sec.gov/Archives/edgar/data/27419/000002741924000129/tgt-20240504.htm
+2024,2,2024-08-03,investing_cash_flow,ytd,reported_capex_ytd,USD millions,-1313,https://www.sec.gov/Archives/edgar/data/27419/000002741924000152/tgt-20240803.htm
+2024,3,2024-11-02,investing_cash_flow,ytd,reported_capex_ytd,USD millions,-1968,https://www.sec.gov/Archives/edgar/data/27419/000002741924000179/tgt-20241102.htm
+2024,4,2025-02-01,investing_cash_flow,ytd,reported_capex_ytd,USD millions,-2891,https://www.sec.gov/Archives/edgar/data/27419/000002741925000018/tgt-20250201.htm
+2025,1,2025-05-03,investing_cash_flow,ytd,reported_capex_ytd,USD millions,-790,https://www.sec.gov/Archives/edgar/data/27419/000002741925000101/tgt-20250503.htm
+2025,2,2025-08-02,investing_cash_flow,ytd,reported_capex_ytd,USD millions,-1864,https://www.sec.gov/Archives/edgar/data/27419/000002741925000118/tgt-20250802.htm
+2025,3,2025-11-01,investing_cash_flow,ytd,reported_capex_ytd,USD millions,-2842,https://www.sec.gov/Archives/edgar/data/27419/000002741925000126/tgt-20251101.htm
+2025,4,2026-01-31,investing_cash_flow,ytd,reported_capex_ytd,USD millions,-3727,https://www.sec.gov/Archives/edgar/data/27419/000002741926000016/tgt-20260131.htm
