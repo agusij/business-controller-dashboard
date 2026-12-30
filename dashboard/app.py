@@ -17,7 +17,7 @@ MEASURES = {
 }
 
 
-def actuals(data, year, period):
+def actuals(data, year, period, fields=MEASURES):
     """Use either a reported annual row or the selected quarters."""
     rows = data.loc[data.fiscal_year.eq(year)]
     if period == "First nine months":
@@ -29,7 +29,7 @@ def actuals(data, year, period):
         rows = rows.loc[rows.quarter.eq(quarter)]
         if len(rows) != 1:
             raise ValueError("Missing or duplicate reporting period")
-    return rows[list(MEASURES)].sum()
+    return rows[list(fields)].sum()
 
 
 def projection(scenario, period, nine_months):
@@ -51,17 +51,17 @@ def signed_money(value):
     return f"{sign}${abs(value):,.0f}m YoY"
 
 
-def change_chart(changes, dark):
-    fields = [field for field in MEASURES if field != "capex"]
+def change_chart(changes, dark, labels=MEASURES):
+    fields = [field for field in labels if field != "capex"]
     values = changes[fields]
     chart = go.Figure(go.Bar(
-        x=values, y=[MEASURES[field] for field in fields], orientation="h",
+        x=values, y=[labels[field] for field in fields], orientation="h",
         marker_color=[("#ff938b" if dark else "#b94740") if value < 0
                       else ("#60d4cf" if dark else "#087f83") for value in values],
         text=[signed_money(value).removesuffix(" YoY").replace("-", "−") for value in values], textposition="outside",
         cliponaxis=False, hovertemplate="%{y}<br>%{x:+,.1f} million USD<extra></extra>",
     ))
-    extent = max(abs(values))
+    extent = max(abs(values)) or 1
     padding = extent * 0.32
     low = min(0, values.min() - padding) if values.min() < 0 else 0
     high = max(0, values.max() + padding) if values.max() > 0 else 0
@@ -85,6 +85,8 @@ def apply_theme(dark):
     st.html(f"""<style>
     .stApp, [data-testid="stHeader"] {{background:{background};color:{ink}}}
     .stApp :is(h1,h2,h3,p,label,summary,button,[data-testid="stMetricValue"]) {{color:{ink}}}
+    .stApp [role="tab"][aria-selected="true"] p {{color:{"#60d4cf" if dark else "#006c72"}}}
+    .stApp [role="tablist"] {{border-color:{border}}}
     .stApp [data-testid="stCaptionContainer"] {{opacity:1 !important;color:{muted} !important}}
     .stApp [data-testid="stCaptionContainer"] p {{color:{muted} !important;opacity:1}}
     .stApp [data-testid="stMetricDelta"] {{background:{positive_bg};color:{positive}}}
@@ -110,6 +112,11 @@ def apply_theme(dark):
     .stApp h1 {{font-size:clamp(1.7rem,3vw,2.1rem);padding:0}}
     .stApp h2 {{font-size:1.55rem;padding:.25rem 0}}
     .stApp h3 {{font-size:1.15rem}}
+    @media (max-width: 700px) {{
+        .stApp [data-testid="stMetric"] {{padding:.65rem .85rem}}
+        .stApp [data-testid="stMetricValue"] p {{font-size:1.45rem}}
+        .stApp [data-testid="stTable"] :is(th,td) {{padding:.4rem;font-size:.85rem}}
+    }}
     .stApp [data-testid="stMetricValue"] p {{font-size:clamp(1.5rem,2.4vw,2rem);font-variant-numeric:tabular-nums}}
     .stApp [data-testid="stMetric"] {{border-color:{border}}}
     .stApp [data-testid="stVerticalBlock"] {{border-color:{border}}}
@@ -128,6 +135,89 @@ def apply_theme(dark):
     .stApp [data-testid="stTable"] th {{color:{muted}}}
     .stApp a {{color:{"#60d4cf" if dark else "#006c72"}}}
     </style>""")
+
+
+PROFIT_FIELDS = {
+    "net_sales": "Net sales",
+    "cost_of_sales": "Cost of sales",
+    "sga": "SG&A",
+    "da_outside_cost_of_sales": "Other D&A",
+    "operating_income": "Operating profit",
+}
+
+
+def profit_basis(data, year, period, values, exclusions):
+    result = values.copy()
+    if not exclusions or (year == 2026 and period == "Q4"):
+        return result
+    scope = "First nine months" if year == 2026 and period == "Full year" else period
+    items = actuals(data, year, scope, ["settlement_gain_usd_m", "tariff_refunds"])
+    items = items.where(items.index.isin(exclusions), 0)
+    result["operating_income"] -= items.sum()
+    if "sga" in result:
+        result["sga"] += items.settlement_gain_usd_m
+        result["cost_of_sales"] += items.tariff_refunds
+    return result
+
+
+def render_profitability(data, year, period, current, previous, forecast, dark):
+    settlement, refunds = st.columns(2)
+    exclusions = []
+    if settlement.toggle("Exclude settlement gain", key="exclude_settlement"):
+        exclusions.append("settlement_gain_usd_m")
+    if refunds.toggle("Exclude tariff refunds", key="exclude_refunds"):
+        exclusions.append("tariff_refunds")
+    st.caption("FY2025 Q1 settlement gain $593m · FY2026 tariff refunds $994m in Q2 and $301m in Q3")
+    if not forecast:
+        current = actuals(data, year, period, PROFIT_FIELDS)
+    previous = actuals(data, year - 1, period, PROFIT_FIELDS)
+    reported_profit = [previous.operating_income, current.operating_income]
+    current = profit_basis(data, year, period, current, exclusions)
+    previous = profit_basis(data, year - 1, period, previous, exclusions)
+    removed = [reported_profit[0] - previous.operating_income, reported_profit[1] - current.operating_income]
+    if exclusions:
+        if any(removed):
+            st.caption(f"Operating profit adjustments · FY{year - 1} {money(-removed[0])} · FY{year} {money(-removed[1])}")
+        else:
+            st.caption("The selected adjustments have no impact in this period.")
+    delta = current - previous
+    margin = 100 * current.operating_income / current.net_sales
+    prior_margin = 100 * previous.operating_income / previous.net_sales
+    cards = st.columns(4)
+    cards[0].metric("Net sales", money(current.net_sales), signed_money(delta.net_sales), border=True)
+    cards[1].metric("Operating profit", money(current.operating_income), signed_money(delta.operating_income), border=True)
+    cards[2].metric("Operating margin", f"{margin:.2f}%", f"{margin - prior_margin:+.2f} pp YoY", border=True)
+    if forecast:
+        growth = 100 * delta.net_sales / previous.net_sales
+        cards[3].metric("Sales growth", f"{growth:+.2f}%", border=True)
+    else:
+        gross = 100 * (1 - current.cost_of_sales / current.net_sales)
+        prior_gross = 100 * (1 - previous.cost_of_sales / previous.net_sales)
+        cards[3].metric("Gross margin", f"{gross:.2f}%", f"{gross - prior_gross:+.2f} pp YoY", border=True)
+
+    left, right = st.columns([1.2, 1], gap="medium")
+    label = f"FY{year} estimate" if forecast else f"FY{year}"
+    with left.container(border=True):
+        if forecast:
+            st.subheader("Operating profit comparison")
+            st.caption("Q4 scenarios specify sales and operating margin. Expense detail is available for reported periods.")
+            change_chart(delta, dark, {"net_sales": "Net sales", "operating_income": "Operating profit"})
+        else:
+            st.subheader("Operating profit bridge")
+            st.caption("How sales and expenses changed profit versus last year")
+            drivers = delta.drop("operating_income").copy()
+            drivers.iloc[1:] *= -1
+            if abs(drivers.sum() - delta.operating_income) > 0.001:
+                raise ValueError("Operating profit bridge does not reconcile")
+            change_chart(drivers, dark, {k: PROFIT_FIELDS[k] for k in drivers.index})
+    with right.container(border=True):
+        st.subheader("Income statement")
+        fields = ["net_sales", "operating_income"] if forecast else list(PROFIT_FIELDS)
+        table = pd.DataFrame({f"FY{year - 1}": previous[fields], label: current[fields]}).rename(index=PROFIT_FIELDS)
+        st.table(table.style.format(money))
+        st.caption("Adjusted basis" if any(removed) else "Reported basis")
+        if not forecast:
+            st.caption("Other D&A excludes depreciation already included in cost of sales.")
 
 
 st.set_page_config(page_title="Target | Business Controller", layout="wide")
@@ -149,50 +239,69 @@ with st.expander("About Target and this analysis"):
     )
     st.markdown(f"[Target FY2025 annual report]({COMPANY})")
 
-st.header("Executive overview")
-data = pd.read_csv(DATA / "target_performance.csv")
-scenarios = pd.read_csv(DATA / "target_q4_scenarios.csv").set_index("scenario")
-forecast = st.session_state.get("year", 2026) == 2026 and st.session_state.get("period") in ("Q4", "Full year")
-filters = st.columns(3 if forecast else 2)
-year_filter, period_filter = filters[:2]
-year = year_filter.selectbox("Fiscal year", [2026, 2025], format_func=lambda y: f"FY{y}", key="year")
-period = period_filter.selectbox("Period", ["First nine months", "Q1", "Q2", "Q3", "Q4", "Full year"], key="period")
-previous = actuals(data, year - 1, period)
-if forecast:
-    choice = filters[2].selectbox("Q4 scenario", ["Base", "Upside", "Downside"])
-    current = projection(scenarios.loc[choice], period, actuals(data, year, "First nine months"))
-    scope = "Q4 forecast only" if period == "Q4" else "Nine months actual + Q4 forecast"
-    st.info(f"FY2026 estimate · {choice} scenario · {scope}")
-else:
-    current = actuals(data, year, period)
-    st.caption(f"Reported results · FY{year} vs FY{year - 1} · {period}")
+overview, profitability = st.tabs(
+    ["Executive overview", "Profitability"], key="page", on_change="rerun"
+)
+if overview.open:
+    for key in ("exclude_settlement", "exclude_refunds"):
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
 
-changes = current - previous
-margin = 100 * current.operating_income / current.net_sales
-prior_margin = 100 * previous.operating_income / previous.net_sales
-cards = st.columns(4)
-cards[0].metric("Net sales", money(current.net_sales), signed_money(changes.net_sales), border=True)
-cards[1].metric("Operating margin", f"{margin:.2f}%", f"{margin - prior_margin:+.2f} pp YoY", border=True)
-cards[2].metric("Operating cash flow", money(current.operating_cash_usd_m),
-                signed_money(changes.operating_cash_usd_m), border=True)
-cards[3].metric("Free cash flow", money(current.free_cash_flow),
-                signed_money(changes.free_cash_flow), border=True)
+with profitability if profitability.open else overview:
+    data = pd.read_csv(DATA / "target_performance.csv")
+    scenarios = pd.read_csv(DATA / "target_q4_scenarios.csv").set_index("scenario")
+    forecast = st.session_state.get("year", 2026) == 2026 and st.session_state.get("period") in ("Q4", "Full year")
+    filters = st.columns(3 if forecast else 2)
+    year_filter, period_filter = filters[:2]
+    year = year_filter.selectbox("Fiscal year", [2026, 2025], format_func=lambda y: f"FY{y}", key="year")
+    period = period_filter.selectbox("Period", ["First nine months", "Q1", "Q2", "Q3", "Q4", "Full year"], key="period")
+    previous = actuals(data, year - 1, period)
+    if forecast:
+        choice = filters[2].selectbox("Q4 scenario", ["Base", "Upside", "Downside"])
+        current = projection(scenarios.loc[choice], period, actuals(data, year, "First nine months"))
+        scope = "Q4 forecast only" if period == "Q4" else "Nine months actual + Q4 forecast"
+        status = f"FY2026 estimate · {choice} scenario · {scope}"
+    else:
+        current = actuals(data, year, period)
+        status = f"Reported results · FY{year} vs FY{year - 1} · {period}"
 
-left, right = st.columns([1.2, 1], gap="medium")
-with left.container(border=True):
-    st.subheader("Year-over-year change")
-    st.caption(f"FY{year} less FY{year - 1} · {period}")
-    change_chart(changes, dark)
-with right.container(border=True):
-    st.subheader("Financial results")
-    label = f"FY{year} estimate" if forecast else f"FY{year}"
-    table = pd.DataFrame({f"FY{year - 1}": previous, label: current}).rename(index=MEASURES)
-    st.table(table.style.format(money))
-    st.caption("USD millions · Capital spending shown as a positive outflow")
+    if forecast:
+        st.info(status)
+    else:
+        st.caption(status)
 
-if year == 2026 and period in ("First nine months", "Q2", "Q3", "Full year"):
-    refunds = data.loc[data.fiscal_year.eq(2026), "tariff_refunds"]
-    benefit = refunds.sum() if period in ("First nine months", "Full year") else refunds.iloc[int(period[1]) - 1]
-    st.caption(f"FY2026 operating profit includes {money(benefit)} in reported tariff refunds.")
-if period in ("Q1", "First nine months", "Full year"):
-    st.caption("FY2025 operating profit includes a $593m pretax legal settlement gain.")
+    changes = current - previous
+    margin = 100 * current.operating_income / current.net_sales
+    prior_margin = 100 * previous.operating_income / previous.net_sales
+if profitability.open:
+    with profitability:
+        render_profitability(data, year, period, current, previous, forecast, dark)
+    st.stop()
+
+with overview:
+    cards = st.columns(4)
+    cards[0].metric("Net sales", money(current.net_sales), signed_money(changes.net_sales), border=True)
+    cards[1].metric("Operating margin", f"{margin:.2f}%", f"{margin - prior_margin:+.2f} pp YoY", border=True)
+    cards[2].metric("Operating cash flow", money(current.operating_cash_usd_m),
+                    signed_money(changes.operating_cash_usd_m), border=True)
+    cards[3].metric("Free cash flow", money(current.free_cash_flow),
+                    signed_money(changes.free_cash_flow), border=True)
+
+    left, right = st.columns([1.2, 1], gap="medium")
+    with left.container(border=True):
+        st.subheader("Year-over-year change")
+        st.caption(f"FY{year} less FY{year - 1} · {period}")
+        change_chart(changes, dark)
+    with right.container(border=True):
+        st.subheader("Financial results")
+        label = f"FY{year} estimate" if forecast else f"FY{year}"
+        table = pd.DataFrame({f"FY{year - 1}": previous, label: current}).rename(index=MEASURES)
+        st.table(table.style.format(money))
+        st.caption("USD millions · Capital spending shown as a positive outflow")
+
+    if year == 2026 and period in ("First nine months", "Q2", "Q3", "Full year"):
+        refunds = data.loc[data.fiscal_year.eq(2026), "tariff_refunds"]
+        benefit = refunds.sum() if period in ("First nine months", "Full year") else refunds.iloc[int(period[1]) - 1]
+        st.caption(f"FY2026 operating profit includes {money(benefit)} in reported tariff refunds.")
+    if period in ("Q1", "First nine months", "Full year"):
+        st.caption("FY2025 operating profit includes a $593m pretax legal settlement gain.")
