@@ -20,9 +20,10 @@ MEASURES = {
 def actuals(data, year, period, fields=MEASURES):
     """Use either a reported annual row or the selected quarters."""
     rows = data.loc[data.fiscal_year.eq(year)]
-    if period == "First nine months":
-        rows = rows.loc[rows.quarter.between(1, 3)]
-        if len(rows) != 3:
+    if period in ("First six months", "First nine months"):
+        count = 2 if period == "First six months" else 3
+        rows = rows.loc[rows.quarter.between(1, count)]
+        if len(rows) != count:
             raise ValueError("Incomplete nine-month period")
     else:
         quarter = 0 if period == "Full year" else int(period[1])
@@ -92,6 +93,9 @@ def apply_theme(dark):
     .stApp [data-testid="stMetricDelta"] {{background:{positive_bg};color:{positive}}}
     .stApp [data-testid="stMetricDelta"]:has([data-testid="stMetricDeltaIcon-Down"]) {{
         background:{negative_bg};color:{negative}
+    }}
+    .stApp .st-key-capital_spending [data-testid="stMetricDelta"] {{
+        color:{ink};background:{"#334358" if dark else "#e6edf5"}
     }}
     .stApp [data-testid="stMetricDelta"] :is(p,svg) {{color:inherit}}
     .stApp [data-testid="stSelectbox"] [role="group"],
@@ -220,6 +224,76 @@ def render_profitability(data, year, period, current, previous, forecast, dark):
             st.caption("Other D&A excludes depreciation already included in cost of sales.")
 
 
+def cash_components(data, year, period, values, scenario=None):
+    if scenario is None:
+        effects = actuals(data, year, period, ["inventory_change", "payables_change"])
+        inventory, payables = effects.inventory_change, effects.payables_change
+    else:
+        inventory, payables = scenario.inventory_effect, scenario.payables_effect
+        if period == "Full year":
+            actual = actuals(data, year, "First nine months", ["inventory_change", "payables_change"])
+            inventory += actual.inventory_change
+            payables += actual.payables_change
+    other = values.operating_cash_usd_m - values.net_earnings - inventory - payables
+    return pd.Series({
+        "Net earnings": values.net_earnings,
+        "Inventory": inventory,
+        "Payables": payables,
+        "Other adjustments": other,
+        "Operating cash": values.operating_cash_usd_m,
+        "Capital spending": -values.capex,
+        "Free cash flow": values.free_cash_flow,
+    })
+
+
+def render_cash_flow(data, year, period, current, previous, scenario, dark):
+    current_bridge = cash_components(data, year, period, current, scenario)
+    prior_bridge = cash_components(data, year - 1, period, previous)
+    changes = current - previous
+    cards = st.columns(4)
+    for card, field in zip(cards, ["operating_cash_usd_m", "capex", "free_cash_flow", "net_earnings"]):
+        target = card.container(key="capital_spending") if field == "capex" else card
+        target.metric(MEASURES[field], money(current[field]), signed_money(changes[field]),
+                      delta_color="off" if field == "capex" else "normal", border=True)
+
+    mode = st.radio("Bridge view", ["Earnings to free cash flow", "Year-over-year change"], horizontal=True)
+    bridge = current_bridge if mode == "Earnings to free cash flow" else current_bridge - prior_bridge
+    if abs(bridge.iloc[:4].sum() - bridge.iloc[4]) > 0.001 or abs(bridge.iloc[4:6].sum() - bridge.iloc[6]) > 0.001:
+        raise ValueError("Cash flow bridge does not reconcile")
+    left, right = st.columns([1.2, 1], gap="medium")
+    with left.container(border=True):
+        st.subheader("Cash flow bridge")
+        st.caption(f"FY{year} · {period} · USD millions" if mode == "Earnings to free cash flow"
+                   else f"FY{year} less FY{year - 1} · {period} · USD millions")
+        colors = ("#60d4cf", "#ff938b", "#9eb8de") if dark else ("#087f83", "#b94740", "#36567c")
+        chart = go.Figure(go.Waterfall(
+            orientation="h", y=bridge.index,
+            measure=["absolute", "relative", "relative", "relative", "total", "relative", "total"],
+            x=bridge.to_list(), text=[money(v) for v in bridge], textposition="outside",
+            cliponaxis=False, connector={"line": {"color": "#8291a3"}},
+            increasing_marker_color=colors[0], decreasing_marker_color=colors[1],
+            totals_marker_color=colors[2], hovertemplate="%{y}<br>%{text}<extra></extra>",
+        ))
+        steps = bridge.drop(["Operating cash", "Free cash flow"]).cumsum()
+        padding = max(steps.abs().max(), 1) * 0.42
+        chart.update_layout(template="plotly_dark" if dark else "plotly_white",
+                            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                            height=365, margin=dict(l=5, r=8, t=10, b=35),
+                            yaxis=dict(autorange="reversed", ticklabelstandoff=8),
+                            xaxis=dict(range=[min(0, steps.min()) - padding, max(0, steps.max()) + padding],
+                                       tickformat=",.0f"))
+        st.plotly_chart(chart, theme=None, width="stretch", config={"displaylogo": False})
+    with right.container(border=True):
+        st.subheader("Cash flow comparison")
+        label = f"FY{year} estimate" if scenario is not None else f"FY{year}"
+        table = pd.DataFrame({f"FY{year - 1}": prior_bridge, label: current_bridge})
+        st.table(table.style.format(money))
+        st.caption("Capital spending is shown as a cash outflow in the bridge and table.")
+    st.caption("Other adjustments include noncash items and changes in other operating accounts.")
+    if scenario is not None:
+        st.caption("Q4 inventory and payables effects are estimates. Other Q4 adjustments use FY2025 Q4 levels.")
+
+
 st.set_page_config(page_title="Target | Business Controller", layout="wide")
 title, theme = st.columns([5, 1], vertical_alignment="center")
 title.title("Target · Financial performance")
@@ -239,15 +313,15 @@ with st.expander("About Target and this analysis"):
     )
     st.markdown(f"[Target FY2025 annual report]({COMPANY})")
 
-overview, profitability = st.tabs(
-    ["Executive overview", "Profitability"], key="page", on_change="rerun"
+overview, profitability, cash_flow = st.tabs(
+    ["Executive overview", "Profitability", "Cash flow"], key="page", on_change="rerun"
 )
-if overview.open:
+if not profitability.open:
     for key in ("exclude_settlement", "exclude_refunds"):
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
 
-with profitability if profitability.open else overview:
+with next(tab for tab in (overview, profitability, cash_flow) if tab.open):
     data = pd.read_csv(DATA / "target_performance.csv")
     scenarios = pd.read_csv(DATA / "target_q4_scenarios.csv").set_index("scenario")
     forecast = st.session_state.get("year", 2026) == 2026 and st.session_state.get("period") in ("Q4", "Full year")
@@ -255,6 +329,9 @@ with profitability if profitability.open else overview:
     year_filter, period_filter = filters[:2]
     year = year_filter.selectbox("Fiscal year", [2026, 2025], format_func=lambda y: f"FY{y}", key="year")
     period = period_filter.selectbox("Period", ["First nine months", "Q1", "Q2", "Q3", "Q4", "Full year"], key="period")
+    if cash_flow.open and period in ("Q2", "Q3", "Q4"):
+        if st.radio("Cash flow period", ["Quarter", "Year to date"], horizontal=True) == "Year to date":
+            period = {"Q2": "First six months", "Q3": "First nine months", "Q4": "Full year"}[period]
     previous = actuals(data, year - 1, period)
     if forecast:
         choice = filters[2].selectbox("Q4 scenario", ["Base", "Upside", "Downside"])
@@ -273,6 +350,11 @@ with profitability if profitability.open else overview:
     changes = current - previous
     margin = 100 * current.operating_income / current.net_sales
     prior_margin = 100 * previous.operating_income / previous.net_sales
+if cash_flow.open:
+    with cash_flow:
+        render_cash_flow(data, year, period, current, previous, scenarios.loc[choice] if forecast else None, dark)
+    st.stop()
+
 if profitability.open:
     with profitability:
         render_profitability(data, year, period, current, previous, forecast, dark)
