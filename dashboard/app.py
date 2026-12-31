@@ -94,7 +94,8 @@ def apply_theme(dark):
     .stApp [data-testid="stMetricDelta"]:has([data-testid="stMetricDeltaIcon-Down"]) {{
         background:{negative_bg};color:{negative}
     }}
-    .stApp .st-key-capital_spending [data-testid="stMetricDelta"] {{
+    .stApp .st-key-capital_spending [data-testid="stMetricDelta"],
+    .stApp [class*="st-key-working_days_"] [data-testid="stMetricDelta"] {{
         color:{ink};background:{"#334358" if dark else "#e6edf5"}
     }}
     .stApp [data-testid="stMetricDelta"] :is(p,svg) {{color:inherit}}
@@ -294,6 +295,58 @@ def render_cash_flow(data, year, period, current, previous, scenario, dark):
         st.caption("Q4 inventory and payables effects are estimates. Other Q4 adjustments use FY2025 Q4 levels.")
 
 
+def render_working_capital(data, dark):
+    quarters = data.loc[data.quarter.gt(0)].set_index(["fiscal_year", "quarter"]).sort_index()
+    year_filter, period_filter = st.columns(2)
+    year = year_filter.selectbox("Fiscal year", [2026, 2025], format_func=lambda y: f"FY{y}", key="wc_year")
+    available = quarters.loc[year].index.tolist()
+    quarter = period_filter.selectbox("Quarter", available, index=len(available) - 1,
+                                      format_func=lambda q: f"Q{q}", key=f"wc_quarter_{year}")
+    prior = quarters.loc[(year - 1, quarter)]
+    current = quarters.loc[(year, quarter)]
+    st.caption(f"FY{year} Q{quarter} vs FY{year - 1} Q{quarter} · Reported quarters through FY2026 Q3")
+    cards = st.columns(4)
+    for card, field, label in zip(cards[:2], ["inventory_days", "estimated_payable_days"],
+                                  ["Inventory days", "Estimated payable days"]):
+        card.container(key="working_days_" + field).metric(label, f"{current[field]:.1f} days", f"{current[field] - prior[field]:+.1f} days YoY",
+                    delta_color="off", border=True)
+    for card, field, label in zip(cards[2:], ["inventory_change", "payables_change"],
+                                  ["Inventory cash effect", "Payables cash effect"]):
+        card.metric(label, money(current[field]), signed_money(current[field] - prior[field]), border=True)
+
+    left, right = st.columns([1.2, 1], gap="medium")
+    with left.container(border=True):
+        st.subheader("Working capital days")
+        metric = st.radio("Measure", ["Inventory days", "Estimated payable days"], horizontal=True)
+        field = "inventory_days" if metric == "Inventory days" else "estimated_payable_days"
+        chart = go.Figure()
+        for fy, color in zip([year - 1, year], ["#8b9bb1", "#60d4cf" if dark else "#087f83"]):
+            series = quarters.loc[fy, field]
+            chart.add_bar(name=f"FY{fy}", x=[f"Q{i}" for i in series.index], y=series,
+                          marker_color=color, marker_opacity=[1 if i == quarter else 0.62 for i in series.index],
+                          text=[f"{v:.1f}" for v in series],
+                          textposition="outside", hovertemplate="%{x} · %{y:.2f} days<extra>%{fullData.name}</extra>")
+        chart.update_layout(barmode="group", template="plotly_dark" if dark else "plotly_white",
+                            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                            height=310, margin=dict(l=5, r=8, t=15, b=15),
+                            legend=dict(orientation="h", y=1.15), yaxis=dict(range=[0, 85], title="Days"))
+        st.plotly_chart(chart, theme=None, width="stretch", config={"displaylogo": False})
+        st.caption(f"Q{quarter} highlighted · " + ("FY2026 actuals through Q3" if year == 2026 else "All four quarters reported"))
+    with right.container(border=True):
+        st.subheader(f"Q{quarter} comparison")
+        rows = {"Inventory days": "inventory_days", "Payable days (est.)": "estimated_payable_days",
+                "Closing inventory": "inventory", "Closing payables": "accounts_payable",
+                "Inventory cash effect": "inventory_change", "Payables cash effect": "payables_change"}
+        table = pd.DataFrame({
+            f"FY{fy}": [f"{row[field]:.1f} days" if field.endswith("_days") else money(row[field])
+                        for field in rows.values()]
+            for fy, row in [(year - 1, prior), (year, current)]
+        }, index=rows.keys())
+        st.table(table)
+        st.caption("Cash effects use reported cash flow adjustments. Positive values add cash.")
+    st.caption("Days use the average opening and closing balance divided by quarterly cost of sales, multiplied by 91 days. Payable days are estimates because cost of sales is a proxy for purchases.")
+
+
 st.set_page_config(page_title="Target | Business Controller", layout="wide")
 title, theme = st.columns([5, 1], vertical_alignment="center")
 title.title("Target · Financial performance")
@@ -313,13 +366,21 @@ with st.expander("About Target and this analysis"):
     )
     st.markdown(f"[Target FY2025 annual report]({COMPANY})")
 
-overview, profitability, cash_flow = st.tabs(
-    ["Executive overview", "Profitability", "Cash flow"], key="page", on_change="rerun"
+overview, profitability, cash_flow, working_capital = st.tabs(
+    ["Executive overview", "Profitability", "Cash flow", "Working capital"], key="page", on_change="rerun"
 )
 if not profitability.open:
     for key in ("exclude_settlement", "exclude_refunds"):
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
+
+if working_capital.open:
+    for key in ("year", "period"):
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+    with working_capital:
+        render_working_capital(pd.read_csv(DATA / "target_performance.csv"), dark)
+    st.stop()
 
 with next(tab for tab in (overview, profitability, cash_flow) if tab.open):
     data = pd.read_csv(DATA / "target_performance.csv")
