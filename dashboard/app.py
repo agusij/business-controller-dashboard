@@ -664,13 +664,39 @@ with overview:
     adjusted = profit_basis(data, year, period, current, ["settlement_gain_usd_m", "tariff_refunds"])
     adjusted_prior = profit_basis(data, year - 1, period, previous, ["settlement_gain_usd_m", "tariff_refunds"])
     adjusted_change = adjusted.operating_income - adjusted_prior.operating_income
-    summary = f"Operating profit {movement(changes.operating_income)} year over year"
-    if forecast:
-        summary = f"The {choice.lower()} scenario puts operating profit at {money(current.operating_income)}, {change(changes.operating_income)} year over year"
-    if adjusted_change != changes.operating_income:
-        summary += f". Excluding the settlement gain and tariff refunds, it {movement(adjusted_change)}"
-    st.markdown(f"**{summary}.** Free cash flow {movement(changes.free_cash_flow)} "
+    st.markdown(f"**Free cash flow {movement(changes.free_cash_flow)} year over year** "
                 f"({change(changes.operating_cash_usd_m)} from operations, {change(-changes.capex)} from capital spending).")
+
+    if year == 2026:
+        with st.container(border=True):
+            st.subheader("FY2026 Q4 cash outlook")
+            st.caption("Illustrative free cash flow forecasts for Q4 only · Fixed scenarios")
+            for card, case in zip(st.columns(3), ["Downside", "Base", "Upside"]):
+                card.metric(case, money(scenarios.loc[case, "free_cash_flow"]))
+            downside = scenarios.loc["Downside"]
+            fields = ["inventory_effect", "payables_effect", "free_cash_flow"]
+            gap = scenarios.loc["Base", fields] - downside[fields]
+            working_gap = gap.inventory_effect + gap.payables_effect
+            st.markdown(
+                f"**Downside vs base.** A smaller inventory release ({money(gap.inventory_effect)}) "
+                f"and larger supplier payments ({money(gap.payables_effect)}) explain "
+                f"**{working_gap / gap.free_cash_flow:.0%}** of the {money(gap.free_cash_flow)} cash shortfall."
+            )
+            st.caption(f"FY2026 downside free cash flow remains positive at {money(downside.fy2026_free_cash_flow)}. "
+                       "See Forecast & scenarios for the full breakdown.")
+
+    with st.container(border=True):
+        st.subheader("Operating profit")
+        reported, comparable = st.columns(2)
+        label = "Reported" if not forecast else "Forecast" if period == "Q4" else "Full-year estimate"
+        reported.metric(label, money(current.operating_income),
+                        signed_money(changes.operating_income))
+        comparable.metric("Adjusted", money(adjusted.operating_income), signed_money(adjusted_change))
+        if forecast and period == "Q4":
+            st.caption("Neither the settlement gain nor tariff refunds affect either Q4 period.")
+        else:
+            st.caption("Adjusted figures exclude the FY2025 settlement gain and FY2026 tariff refunds "
+                   "where applicable in both comparison periods.")
 
     left, right = st.columns([1.2, 1], gap="medium")
     with left.container(border=True):
