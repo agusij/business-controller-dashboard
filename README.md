@@ -1,6 +1,44 @@
 # Business Controller Dashboard
 
-How do changes in sales, margins and working capital explain Target's operating cash flow?
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-Analytics-150458?logo=pandas&logoColor=white)
+![Plotly](https://img.shields.io/badge/Plotly-Charts-3F4F75?logo=plotly&logoColor=white)
+![Jupyter](https://img.shields.io/badge/Jupyter-Notebooks-F37626?logo=jupyter&logoColor=white)
+
+How do changes in sales, margins and working capital explain Target's operating cash flow? This interactive dashboard uses SEC filings from FY2024 through FY2026 Q3. The FY2026 Q4 scenarios are illustrative estimates, independent of Target's guidance.
+
+## Dashboard preview and findings
+
+### Executive overview
+
+In the first nine months of FY2026, operating profit rose **$1,630m** year over year. Excluding the FY2025 settlement gain and FY2026 tariff refunds, the increase was **$928m**. Free cash flow rose **$1,322m** as higher operating cash flow more than offset increased capital spending.
+
+![Executive overview showing nine-month results, Q4 cash scenarios and reported versus adjusted operating profit](docs/screenshots/executive-overview.png)
+
+### Forecast & scenarios
+
+The Q4 downside case projects **−$124m** in free cash flow compared with **$1,977m** in the base case. A smaller inventory release and larger supplier payments account for **68%** of the $2,101m gap. Holding other assumptions fixed, cash break-even requires releasing **12.77%** of Q3 inventory versus **12%** in the downside case.
+
+![Q4 downside scenario showing the cash break-even threshold, three scenario comparisons and cash flow changes versus base](docs/screenshots/forecast-scenarios.png)
+
+## Data pipeline
+
+```mermaid
+flowchart TD
+    A["Target SEC filings"] --> B["Source CSV with filing links"]
+    B --> C["01 · Extract quarterly figures"]
+    C --> D["02 · Audit and reconcile"]
+    D --> E["03 · Analyze financial trends"]
+    D --> F["04 · Test forecast and explore scenarios"]
+    D --> G["Prepare dashboard data"]
+    H["Shared forecast model"] --> F
+    H --> G
+    G --> I["Actuals and scenario CSVs"]
+    I --> J["Streamlit dashboard"]
+    H --> J
+```
+
 
 ## About Target
 
