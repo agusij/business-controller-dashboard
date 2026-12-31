@@ -487,14 +487,95 @@ def render_forecast(data, dark):
         st.write("Free cash flow equals operating cash flow less capital spending. The scenarios are illustrative and have no assigned probabilities.")
 
 
+def render_documentation():
+    st.header("Documentation & methodology")
+    st.markdown(
+        "Target Corporation sells everyday essentials and general merchandise through U.S. stores "
+        "and digital channels. Holiday sales make Q4 unusually large, so compare matching fiscal periods."
+    )
+    st.caption("USD millions · Actuals through October 31, 2026 · FY2026 Q4 is a forecast")
+    st.subheader("Reading the dashboard")
+    st.markdown(
+        "**Executive overview** compares the selected period with the same period a year earlier. "
+        "Use Trend measure to switch between sales, operating margin and free cash flow. "
+        "The chart shows the quarterly history. A striped bar marks the selected forecast."
+    )
+    st.markdown(
+        "**Try the first nine months of FY2026.** Operating profit rose $1,630m. "
+        "After excluding the two unusual items, the increase was $928m. "
+        "Free cash flow rose $1,322m because operating cash increased $2,242m "
+        "and capital spending increased $920m."
+    )
+    with st.expander("Profitability and adjustments", expanded=True):
+        st.markdown(
+            "**Gross margin** measures the share of sales left after cost of sales. "
+            "**Operating profit** also deducts selling, general and administrative expenses (SG&A) "
+            "and depreciation and amortization outside cost of sales. "
+            "**Operating margin** divides operating profit by net sales. "
+            "A move from 5.03% to 6.79% is a gain of 1.76 percentage points (pp)."
+        )
+        st.markdown(
+            "Use the two switches independently. Excluding the FY2025 Q1 settlement adds $593m "
+            "back to SG&A. Excluding FY2026 tariff refunds adds $994m in Q2 and $301m in Q3 "
+            "back to cost of sales. Each adjustment reduces operating profit in the affected period. "
+            "The bridge shows how sales and expense changes contributed to profit. "
+            "Forecasts use sales growth in place of gross margin because Q4 expense detail is unavailable."
+        )
+    with st.expander("Cash flow and working capital"):
+        st.markdown(
+            "**Net earnings** are profit after tax. The cash bridge adds noncash adjustments "
+            "and changes in operating accounts to reach **operating cash flow**. "
+            "Subtract capital spending to get **free cash flow**. The spending KPI shows a positive "
+            "amount and the bridge shows the outflow as negative. Select Year to date to include "
+            "earlier quarters, or Year-over-year change to compare each driver with last year."
+        )
+        st.markdown(
+            "**Inventory days** and **estimated payable days** use the average opening and closing "
+            "balance divided by quarterly cost of sales, multiplied by 91 days. Higher inventory days "
+            "indicate slower turnover. Payable days use cost of sales as a proxy for purchases, "
+            "so a change alone cannot establish supplier terms. Cash effects use the reported cash "
+            "adjustments. Positive effects add cash. Working capital uses individual reported quarters "
+            "and falls back to Q3 for FY2026 Q4."
+        )
+    with st.expander("Forecasts and cash break-even"):
+        st.markdown(
+            "Choose Q4 for the forecast alone or FY2026 for nine months of actuals plus Q4. "
+            "Base uses approximately 6% sales growth, 6.2% operating margin and $5,000m of annual "
+            "capital spending. Upside and downside vary those targets and the Q4 working capital "
+            "assumptions. Custom starts at base and stays on this page during the session. "
+            "Reset to base restores all five inputs."
+        )
+        st.markdown(
+            "The model subtracts nine-month results from annual targets. It applies a 23.1% tax "
+            "proxy and holds nonoperating income and other cash adjustments at FY2025 Q4 levels. "
+            "It assumes no additional tariff refunds. Inventory release adds cash and payables "
+            "reduction uses cash, both measured against Q3 closing balances."
+        )
+        st.markdown(
+            "**Cash break-even** is the inventory release needed for zero Q4 free cash flow, "
+            "holding other assumptions fixed. The downside case assumes 12% and produces −$124m. "
+            "Break-even requires 12.77%. These scenarios have no assigned probabilities."
+        )
+    with st.expander("Sources and reconciliation"):
+        st.markdown(
+            "The data comes from Target’s SEC filings. Quarterly cash flows are differences between "
+            "successive cumulative amounts. Q4 income equals full-year income less nine months. "
+            "Annual comparisons use reported totals. The audit preserves seven $1m rounding "
+            "differences and the reported payables adjustments where balance movements differ."
+        )
+        st.markdown(f"[FY2025 annual report]({COMPANY}) · "
+                    "[FY2026 Q3 filing](https://www.sec.gov/Archives/edgar/data/27419/000002741926000053/tgt-20261031.htm) · "
+                    "[Q3 earnings call](https://corporate.target.com/getmedia/8c71e165-b8e8-467d-a143-4e353e9e842d/TGT-USQ_Transcript_2026-11-18.pd#page=10)")
+
+
 st.set_page_config(page_title="Target | Business Controller", layout="wide")
 title, theme = st.columns([5, 1], vertical_alignment="center")
 title.title("Target · Financial performance")
 dark = theme.toggle("Dark mode", value=st.context.theme.type == "dark")
 apply_theme(dark)
 st.caption("Business Controller  /  FY2024–FY2026 Q3 actuals  /  USD millions")
-overview, profitability, cash_flow, working_capital, outlook = st.tabs(
-    ["Executive overview", "Profitability", "Cash flow", "Working capital", "Forecast & scenarios"], key="page", on_change="rerun"
+overview, profitability, cash_flow, working_capital, outlook, documentation = st.tabs(
+    ["Executive overview", "Profitability", "Cash flow", "Working capital", "Forecast & scenarios", "Documentation & methodology"], key="page", on_change="rerun"
 )
 if not profitability.open:
     for key in ("exclude_settlement", "exclude_refunds"):
@@ -507,10 +588,14 @@ if not outlook.open:
             st.session_state[key] = st.session_state[key]
 if not working_capital.open:
     st.session_state.wc_year = st.session_state.get("year", 2026)
-if working_capital.open or outlook.open:
-    for key in ("year", "period", "scenario"):
+if working_capital.open or outlook.open or documentation.open:
+    for key in ("year", "period", "scenario", "overview_trend", "wc_quarter"):
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
+    if documentation.open:
+        with documentation:
+            render_documentation()
+        st.stop()
     if outlook.open:
         with outlook:
             render_forecast(pd.read_csv(DATA / "target_performance.csv"), dark)
