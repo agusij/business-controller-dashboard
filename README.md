@@ -26,6 +26,13 @@ python -m streamlit run dashboard/app.py
 
 The default view compares the first nine months of FY2026 with FY2025. Select Q4 or Full year for FY2026 to compare the base, upside and downside forecasts. Full-year estimates combine reported results through Q3 with the selected Q4 scenario. Operating margin changes are in percentage points. Free cash flow equals operating cash flow less capital spending.
 
+## Deploy on Streamlit Community Cloud
+
+1. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) and connect GitHub. Give Streamlit access to the repository.
+2. Select **Create app** and choose the option to deploy from GitHub. Use repository `agusij/business-controller-dashboard`, branch `main` and main file path `dashboard/app.py`.
+3. In **Advanced settings**, choose Python 3.11 and leave Secrets empty. Save and deploy. Streamlit installs the root `requirements.txt` and reads the two committed CSVs in `data/dashboard/`.
+4. Check the app's sharing settings before distributing the URL. Open Executive overview and verify that FY2026 first nine months shows $79,049m in net sales. Select Q4 and confirm that the result is labeled as a forecast.
+
 ## Rebuild the dashboard data
 
 1. Run [Notebook 01](notebooks/01_sec_filings.ipynb) and [Notebook 02](notebooks/02_data_quality.ipynb) in order. The [source CSV](data/source/target_filings.csv) contains the filing links and transcribed figures.
@@ -33,6 +40,16 @@ The default view compares the first nine months of FY2026 with FY2025. Select Q4
 3. Run [Notebook 03](notebooks/03_financial_analysis.ipynb) for the two complete fiscal years and [Notebook 04](notebooks/04_baseline_forecast.ipynb) for the forecast test and FY2026 scenarios.
 
 The [actuals table](data/dashboard/target_performance.csv) contains 11 quarters and two annual totals. Quarter 0 represents a complete fiscal year. Use either the annual row or the quarterly rows to avoid double counting.
+
+### Refresh after a new filing
+
+The current snapshot ends at FY2026 Q3. For corrections within that window, update the source CSV with the revised figures and filing links, then repeat the rebuild above.
+
+When Target reports FY2026 Q4, add the annual filing to the source CSV. Extend the period checks in Notebooks 01 and 02 and the expected quarter index in `src/prepare_dashboard.py`. Derive Q4 flows by subtracting nine-month totals from annual totals. Use the reported year-end balances directly.
+
+Update `dashboard/app.py` to show Q4 and FY2026 as reported results. Preserve the original forecast assumptions for comparison with actuals and update the forecast logic, labels and methodology before rolling forward to another period.
+
+Rerun the notebooks and preparation script, review the audit and reconcile annual totals to the filing. Test the dashboard locally, then commit and push the revised source, notebooks, code and both dashboard CSVs together. Verify the updated period in the deployed app.
 
 The [scenario table](data/dashboard/target_q4_scenarios.csv) contains three alternative Q4 forecasts. Columns prefixed with `fy2026_` already include the first nine months. Select one scenario at a time.
 
