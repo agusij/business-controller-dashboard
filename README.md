@@ -8,6 +8,8 @@
 
 How do changes in sales, margins and working capital explain Target's operating cash flow? This interactive dashboard uses SEC filings from FY2024 through FY2026 Q3. The FY2026 Q4 scenarios are illustrative estimates, independent of Target's guidance.
 
+**[Live demo on Streamlit](https://agusij-business-controller.streamlit.app/)**
+
 ## Dashboard preview and findings
 
 ### Executive overview
