@@ -4,7 +4,7 @@ import pandas as pd
 METRICS = ["net_sales", "operating_income", "operating_cash_usd_m", "free_cash_flow"]
 
 
-def forecast(history):
+def forecast(history, custom=None):
     reported = history.query("fiscal_year == 2026").set_index("quarter")
     if reported.index.tolist() != [1, 2, 3]:
         raise ValueError("Expected FY2026 Q1–Q3 actuals only.")
@@ -18,6 +18,8 @@ def forecast(history):
         "Inventory release": [0.12, 0.17, 0.21],
         "Payables reduction": [0.12, 0.08, 0.05],
     }, index=["Downside", "Base", "Upside"])
+    if custom is not None:
+        assumptions.loc["Custom"] = custom
     annual_sales = history.query("fiscal_year == 2025 and quarter == 0").net_sales.item()
     nine = reported[metrics].sum()
     cases = pd.DataFrame(index=assumptions.index)
