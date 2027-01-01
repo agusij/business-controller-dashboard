@@ -94,3 +94,7 @@ Rerun the notebooks and preparation script, review the audit and reconcile annua
 The [scenario table](data/dashboard/target_q4_scenarios.csv) contains three alternative Q4 forecasts. Columns prefixed with `fy2026_` already include the first nine months. Select one scenario at a time.
 
 Git ignores local downloads and intermediate audit files under data/raw and data/processed.
+
+## License
+
+The project's original code and documentation are available under the [MIT License](LICENSE). Target's financial data and SEC filings are outside the scope of this license. The license grants no additional rights to third-party material.
